@@ -26,6 +26,7 @@ import 'babel-polyfill';
 import Renderer from './renderer';
 import AudioPlayer from './audio-player';
 import PoseController from './pose-controller';
+import Tone from 'tone';
 
 // Import json files
 import config from '../config.js';
@@ -134,6 +135,8 @@ class App {
 
   /* Called when user clicks start button in renderer.js */
   async startCalibration() {
+    // Browsers keep audio suspended until a user gesture; resume it on the start click
+    if (Tone.context.state !== 'running') await Tone.context.resume();
     if (!this.poseController.initialized) await this.poseController.initialize();
   }
 
