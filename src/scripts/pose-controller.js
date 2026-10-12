@@ -61,6 +61,21 @@ export default class PoseController {
   async loop() {
     if (this.isEstimatingPose) { requestAnimationFrame(this.loop.bind(this)); return };
 
+    // Any error in one frame used to end the loop for good (frozen tracking).
+    // Now it is logged and the next frame is always scheduled.
+    try {
+      await this.processFrame();
+    } catch (err) {
+      this.isEstimatingPose = false;
+      this.errorCount = (this.errorCount || 0) + 1;
+      if (this.errorCount <= 5 || this.errorCount % 100 === 0) {
+        console.warn(`[Semi-Conductor] frame error #${this.errorCount}:`, err);
+      }
+    }
+    requestAnimationFrame(this.loop.bind(this));
+  }
+
+  async processFrame() {
     this.isEstimatingPose = true;
     this.pose = await this.getPose();
     this.isEstimatingPose = false;
@@ -84,7 +99,6 @@ export default class PoseController {
     }
 
     this.posenetRenderer.drawFrame(this.video, this.pose);
-    requestAnimationFrame(this.loop.bind(this));
   }
 
   /* Get pose from Posenet and apply smoothing */
@@ -251,12 +265,14 @@ export default class PoseController {
   getHandZone() {
     const leftWrist = getKeypoint(this.pose, 'leftWrist');
     const rightWrist = getKeypoint(this.pose, 'rightWrist');
-    const midpoint = getMidpoint(leftWrist, rightWrist);
     const zones = config.zones;
-
+    // Clamp: hands outside the frame (or exactly on a zone border) used to
+    // return undefined, which crashed the tracking loop.
+    const midpoint = Math.min(Math.max(getMidpoint(leftWrist, rightWrist), zones[0].start), zones[zones.length - 1].end - 1);
     for (let i = 0; i < zones.length; i++) {
-      if (zones[i].start < midpoint && midpoint < zones[i].end) return i;
+      if (zones[i].start <= midpoint && midpoint < zones[i].end) return i;
     }
+    return 1; // fallback: full ensemble
   }
 
   getNormalisedHeight() {

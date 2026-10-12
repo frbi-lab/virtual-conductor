@@ -123,6 +123,7 @@ export default class AudioPlayer {
 
   /* Change which instruments are playing based on PoseController data */
   setInstrumentGroup(i) {
+    if (!config.zones[i]) return; // keep current group if zone is unknown
     this.activeInstruments = config.zones[i].instruments
   }
 

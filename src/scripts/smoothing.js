@@ -122,9 +122,10 @@ function setUnjumpInterval() {
 /* Smoothing for number values (tempo) */
 let prevNum;
 export function smoothNum(num, numSmoothing) {
+  // A single NaN/Infinity reading used to poison the smoothed tempo permanently
+  if (!Number.isFinite(num)) return Number.isFinite(prevNum) ? prevNum : 0;
   if (!prevNum) { prevNum = num; return num; }
   const finalNum = (prevNum - num) * (numSmoothing) + num;
   prevNum = finalNum;
-  if (finalNum === num) console.log("DOINAOIN")
   return finalNum;
 }
