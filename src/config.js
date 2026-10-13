@@ -68,7 +68,24 @@ export default {
     "minimumVelocity": 0.1,
     "maximumVelocity": 1,
     "beatLengthStoppingIntervalRatio": 0.4,
-    "stoppingDistanceArmspanRatio": 0.08
+    "stoppingDistanceArmspanRatio": 0.08,
+    // Tempo mode: "ictus" = tempo from the time between beat points (low point
+    // of each stroke); without strokes the last tempo continues.
+    // "speed" = original 2018 behaviour (tempo from hand speed).
+    "tempoMode": "ictus",
+    // Original behaviour paused the music when the hands stopped moving or the
+    // conductor left the frame. Off in ictus mode: the orchestra keeps playing.
+    "stopWhenStill": false,
+    "stopWhenPoseLost": false
+  },
+  // Beat detection tuning (see beat-detector.js). Distances are fractions of
+  // the calibrated arm span. Values chosen from simulated conducting tests.
+  "beats": {
+    "minStrokeDepth": 0.05,
+    "reboundHeight": 0.015,
+    "smoothingFrames": 2,
+    "outlierRatio": 0.3,
+    "pauseResetBeats": 4
   },
   "zones": [
     {

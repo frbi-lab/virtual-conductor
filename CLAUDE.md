@@ -15,16 +15,30 @@ Goal: a conducting simulator in which the orchestra genuinely follows the conduc
 - renderer.js / orchestra.js / posenet-renderer.js – DOM UI, PIXI orchestra, skeleton overlay
 - config.js – all tuning constants (tempo limits, zones, smoothing)
 
-## How conducting is interpreted today (main weakness)
-- Tempo = speed of the more active wrist (5 samples, 50 ms apart, every cycle),
-  divided by 40 % of calibrated arm span → BPM, clamped 40–200, smoothed 0.8.
-  No beat/ictus detection: a big slow legato beat reads as fast.
+## How conducting is interpreted
+- **Tempo (default `tempoMode: "ictus"`, src/scripts/beat-detector.js):** follows the raw
+  height of both wrists; the more active wrist conducts. A beat = lowest point of a stroke
+  (stroke ≥ 5 % of arm span deep, confirmed after the hand rises 1.5 %), timed with
+  sub-frame interpolation. Tempo = average beat interval over one bar (beats per bar from
+  the song's time signature), which cancels the different stroke shapes of beats 1–4.
+  Missed beats (~2×/3× interval) are corrected; a big tempo jump needs a second
+  confirming beat. **No strokes → tempo unchanged, music keeps playing.** After a pause
+  longer than 4 beats, the next two beats measure a fresh tempo.
+- Music starts on the 2nd detected beat (first one that defines a tempo), like an upbeat.
+- A red frame flashes on each detected beat (posenet-renderer.js) – useful for tuning.
+- `stopWhenStill` / `stopWhenPoseLost` (config.js) restore the old pause behaviour.
+- `tempoMode: "speed"`: original 2018 method (tempo = wrist speed / arm span).
 - Volume = height of the higher hand. Sections = horizontal hand midpoint (3 zones).
-- Stop = both wrists still for ~40 % of a beat. Calibration = T-pose.
+- Calibration = T-pose (arm span).
+
+## Testing the beat detector without a camera
+Simulated conducting tests (vite-node) were used to choose the defaults in config.js `beats`:
+steady-tempo error ≤ ~3 % at 15–20 fps with 4–8 px tracking noise; ritardando followed with
+~half a bar lag. Not yet validated against real webcam tracking.
 
 ## Planned improvements
 1. Replace PoseNet (tfjs 0.13) with MediaPipe hand/pose landmarker.
-2. Ictus detection: find the lowest point of each beat stroke, tempo from inter-beat interval.
+2. Phase alignment: let the music land on the detected beat, not just match its tempo.
 3. More instruments / full-orchestra pieces (MIDI → JSON via https://tonejs.github.io/Midi/).
 
 ## Gotchas found while reviving it (Oct 2026)

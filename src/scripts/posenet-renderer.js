@@ -50,6 +50,22 @@ export default class PosenetRenderer {
       this.drawSkeleton(pose);
       // this.drawFace(pose);
     }
+
+    // Brief ring around the frame on each detected beat (ictus mode)
+    const sinceBeat = performance.now() - (this.lastBeat || -1e9);
+    if (sinceBeat < 150) {
+      ctx.save();
+      ctx.globalAlpha = 1 - sinceBeat / 150;
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#ff8976';
+      ctx.strokeRect(5, 5, width - 10, height - 10);
+      ctx.restore();
+    }
+  }
+
+  /* Called by PoseController when a beat is detected */
+  flashBeat() {
+    this.lastBeat = performance.now();
   }
 
   /* Go through and draw all the joints */

@@ -22,6 +22,7 @@ under the License.
 import config from '../config';
 import * as posenet from '@tensorflow-models/posenet';
 import PosenetRenderer from './posenet-renderer';
+import BeatDetector from './beat-detector';
 import { smooth, smoothNum } from './smoothing';
 import { getKeypoint, getKeypoints, getMidpoint, getDistance, getAverageDifference, getDistanceFromOrigin, arrayWithLargestVariation } from './helpers';
 
@@ -36,6 +37,12 @@ export default class PoseController {
     this.playedFirstNote = false;
     this.isEstimatingPose = false;
     this.stoppingTimeout = { timeout: null, pose: null };
+    this.wasConducting = false;
+    this.beatDetector = new BeatDetector(Object.assign({
+      minBpm: config.detection.minimumBpm,
+      maxBpm: config.detection.maximumBpm,
+      beatsPerBar: props.beatsPerBar || 4
+    }, config.beats));
   }
 
   /* Create the video/canvas objects and start the neural net */
@@ -88,14 +95,27 @@ export default class PoseController {
       if (this.detectCalibrationPose()) this.handleCalibration();
     }
 
+    // New conducting round (first start or after restart): start fresh
+    if (this.props.state.conducting && !this.wasConducting) {
+      this.beatDetector.reset();
+      this.playedFirstNote = false;
+    }
+    this.wasConducting = this.props.state.conducting;
+
     if (this.pose && this.props.state.conducting) {
-      this.detectTempo().then((tempo) => {
-        if (this.playedFirstNote) this.props.setTempo(tempo);
-      }).catch(() => { /* Ignore */ });
+      if (config.detection.tempoMode === 'ictus') {
+        this.handleBeats();
+      } else {
+        this.detectTempo().then((tempo) => {
+          if (this.playedFirstNote) this.props.setTempo(tempo);
+        }).catch(() => { /* Ignore */ });
+      }
 
       this.props.setInstrumentGroup(this.getHandZone());
       this.props.setVelocity(this.getNormalisedHeight());
-      this.setStoppingTimeout(); // Stop if hands not moving
+      if (config.detection.tempoMode !== 'ictus' || config.detection.stopWhenStill) {
+        this.setStoppingTimeout(); // Stop if hands not moving
+      }
     }
 
     this.posenetRenderer.drawFrame(this.video, this.pose);
@@ -126,10 +146,18 @@ export default class PoseController {
 
     if (pose.score >= config.posenet.minPoseConfidence) {
       this.poseVisible = true;
+      // Keep the raw wrist heights for beat detection: the display smoothing
+      // below lags and flattens the bottom of each stroke
+      const raw = (part) => {
+        const k = getKeypoint(pose, part);
+        return k && k.score >= config.posenet.minPartConfidence ? k.position.y : null;
+      };
+      this.rawWristY = { left: raw('leftWrist'), right: raw('rightWrist') };
       return smooth(pose, this.armspan);
     } else {
       this.poseVisible = false;
-      this.props.stop();
+      this.rawWristY = null;
+      if (config.detection.tempoMode !== 'ictus' || config.detection.stopWhenPoseLost) this.props.stop();
       return;
     }
   }
@@ -197,6 +225,23 @@ export default class PoseController {
         resolve(bpm);
       }).bind(this), interval * num + 1)
     })
+  }
+
+  /* Ictus mode: tempo changes only when a beat is detected. Without beats
+     the orchestra simply continues at the last tempo. The music starts on the
+     second beat (the first one that defines a tempo), like an upbeat. */
+  handleBeats() {
+    if (!this.rawWristY) return;
+    const ev = this.beatDetector.update(performance.now(), this.rawWristY.left, this.rawWristY.right, this.armspan);
+    if (!ev) return;
+    this.posenetRenderer.flashBeat();
+    if (ev.bpm) {
+      this.props.setTempo(ev.bpm);
+      if (!this.playedFirstNote) {
+        this.playedFirstNote = true;
+        this.props.start();
+      }
+    }
   }
 
   /* Stop music if hands not moving */

@@ -72,7 +72,8 @@ class App {
       setInstrumentGroup: this.audioPlayer.setInstrumentGroup.bind(this.audioPlayer),
       setVelocity: this.audioPlayer.setVelocity.bind(this.audioPlayer),
       stop: this.stop.bind(this),
-      start: this.start.bind(this)
+      start: this.start.bind(this),
+      beatsPerBar: (song.header.timeSignature || [4])[0]
     });
   }
 
