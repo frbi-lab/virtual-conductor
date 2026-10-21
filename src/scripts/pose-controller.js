@@ -311,9 +311,11 @@ export default class PoseController {
     const leftWrist = getKeypoint(this.pose, 'leftWrist');
     const rightWrist = getKeypoint(this.pose, 'rightWrist');
     const zones = config.zones;
+    // Zones are fractions of the image width.
     // Clamp: hands outside the frame (or exactly on a zone border) used to
     // return undefined, which crashed the tracking loop.
-    const midpoint = Math.min(Math.max(getMidpoint(leftWrist, rightWrist), zones[0].start), zones[zones.length - 1].end - 1);
+    const position = getMidpoint(leftWrist, rightWrist) / config.display.width;
+    const midpoint = Math.min(Math.max(position, zones[0].start), zones[zones.length - 1].end - 1e-6);
     for (let i = 0; i < zones.length; i++) {
       if (zones[i].start <= midpoint && midpoint < zones[i].end) return i;
     }

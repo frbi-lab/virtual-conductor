@@ -5,8 +5,9 @@
 $primary-color:  #ff8976 !default;
 $secondary-color: #313390 !default;
 $base-font-size: 19px;
-$video-width: 600px;
-$video-height: 500px;
+// Set from the camera's aspect ratio at runtime (renderer.js fitDisplayToCamera)
+$video-width: var(--video-width, 800px);
+$video-height: var(--video-height, 450px);
 
 /* Base Elements */
 

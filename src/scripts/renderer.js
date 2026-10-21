@@ -266,8 +266,24 @@ export default class Renderer {
     
     // Send promise to return video object once stream is loaded
     return new Promise((resolve) => {
-      video.onloadedmetadata = () => { resolve (video) };
+      video.onloadedmetadata = () => {
+        this.fitDisplayToCamera(video);
+        resolve(video);
+      };
     });
+  }
+
+  /* Use the camera's real aspect ratio, so the whole picture is used
+     instead of a stretched or cropped part of it */
+  fitDisplayToCamera(video) {
+    if (video.videoWidth && video.videoHeight) {
+      config.display.height = Math.round(config.display.width * video.videoHeight / video.videoWidth);
+    }
+    video.width = config.display.width;
+    video.height = config.display.height;
+    const style = document.documentElement.style;
+    style.setProperty('--video-width', config.display.width + 'px');
+    style.setProperty('--video-height', config.display.height + 'px');
   }
 
   setupVideoCanvas() {
@@ -281,10 +297,12 @@ export default class Renderer {
   async getStream() {
     return await navigator.mediaDevices.getUserMedia({
       audio: false,
+      // Ask for the camera's normal widescreen picture. Requesting the
+      // display size (formerly 600x500) made the browser crop the sides.
       video: {
         facingMode: 'user',
-        width: config.display.width,
-        height: config.display.height
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
       }
     });
   }

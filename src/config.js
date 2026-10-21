@@ -25,8 +25,12 @@ export default {
     "texturesPath": "/textures/"
   },
   "display": {
-    "height": 500,
-    "width": 600,
+    // Size of the camera image used for tracking and drawing. The height is
+    // recalculated at startup from the camera's real aspect ratio, so the
+    // whole camera picture is used (the old fixed 600x500 cut off the sides
+    // of a 16:9 laptop camera, forcing the conductor to stand far back).
+    "height": 450,
+    "width": 800,
     "color": "white",
     "lineWidth": 8,
     "pointRadius": 3,
@@ -87,20 +91,21 @@ export default {
     "outlierRatio": 0.3,
     "pauseResetBeats": 4
   },
+  // Hand zones as fractions of the image width (0 = left edge, 1 = right edge)
   "zones": [
     {
       "start": 0,
-      "end": 260,
+      "end": 0.433,
       "instruments": ["violin", "string ensemble 1"]
     },
     {
-      "start": 260,
-      "end": 340,
+      "start": 0.433,
+      "end": 0.567,
       "instruments": ["violin", "string ensemble 1", "viola", "cello", "contrabass"]
     },
     {
-      "start": 340,
-      "end": 600,
+      "start": 0.567,
+      "end": 1,
       "instruments": ["viola", "cello", "contrabass"]
     }
   ]

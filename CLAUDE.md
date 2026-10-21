@@ -52,3 +52,8 @@ steady-tempo error ≤ ~3 % at 15–20 fps with 4–8 px tracking noise; ritarda
   fetch-samples stores sharps as "S" (a#3 → aS3).
 - main.js and other files use CRLF line endings – preserve them when editing.
 - Google Analytics snippet removed from index.html.
+- Camera: request the camera's native widescreen picture (ideal 1280x720) and set the display
+  height from its real aspect ratio (renderer.js fitDisplayToCamera, 800px wide). Asking for
+  600x500 made the browser crop the sides of a 16:9 Mac camera (~1/3 of the width lost), so
+  the conductor had to stand much further back for the T-pose. Hand zones in config.js are
+  now fractions of the image width; video sizes in the SCSS come from --video-width/--video-height.
