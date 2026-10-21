@@ -313,3 +313,64 @@
 .conducting-mode .instructions {
   opacity: 0;
 }
+
+/* Conducting feedback (beat, dynamics, cue) */
+
+.conducting-hud {
+  position: absolute;
+  right: 40px;
+  bottom: 40px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  color: white;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.5s ease-in-out;
+}
+
+.conducting-mode .conducting-hud {
+  opacity: 1;
+}
+
+.hud-beat {
+  font-size: 96px;
+  font-weight: bold;
+  line-height: 1;
+  min-width: 70px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.6);
+  transition: color 0.3s ease-out, transform 0.3s ease-out;
+}
+
+.hud-beat.flash {
+  color: $primary-color;
+  transform: scale(1.15);
+  transition: none;
+}
+
+.hud-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 180px;
+}
+
+.hud-dynamics {
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+}
+
+.hud-dynamics-level {
+  height: 100%;
+  width: 60%;
+  background: $primary-color;
+}
+
+.hud-dynamics-label,
+.hud-cue {
+  font-size: 16px;
+  min-height: 20px;
+}

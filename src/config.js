@@ -77,6 +77,8 @@ export default {
     // of each stroke); without strokes the last tempo continues.
     // "speed" = original 2018 behaviour (tempo from hand speed).
     "tempoMode": "ictus",
+    // In ictus mode the hand that beats is found automatically; the other hand
+    // controls dynamics (moving up/down) and cues (pointing at a section).
     // Original behaviour paused the music when the hands stopped moving or the
     // conductor left the frame. Off in ictus mode: the orchestra keeps playing.
     "stopWhenStill": false,
@@ -85,11 +87,37 @@ export default {
   // Beat detection tuning (see beat-detector.js). Distances are fractions of
   // the calibrated arm span. Values chosen from simulated conducting tests.
   "beats": {
-    "minStrokeDepth": 0.05,
+    // 0.035 (was 0.05): small piano strokes were missed in simulation
+    "minStrokeDepth": 0.035,
     "reboundHeight": 0.015,
     "smoothingFrames": 2,
     "outlierRatio": 0.3,
     "pauseResetBeats": 4
+  },
+  // Music follows the conductor's bar: beat 1 of the music lands on the
+  // conductor's downbeat (needs the beat pattern, see beat-pattern.js).
+  // Small offsets are corrected by playing up to maxAdjust faster/slower for
+  // catchUpBeats beats; offsets of jumpThreshold beats or more jump.
+  "alignment": {
+    "enabled": true,
+    "catchUpBeats": 1,
+    "maxAdjust": 0.25,
+    "jumpThreshold": 0.75
+  },
+  // The free hand (see expression-hand.js). Distances are fractions of the arm span.
+  "expression": {
+    "startLevel": 0.6,
+    "dynamicsGain": 1.2,
+    "speedWindowMs": 500,
+    "dynamicsDeadzone": 0.05,
+    "dynamicsMaxSpeed": 0.9,
+    "raisedBelowShoulder": 0.3,
+    "settleMs": 400,
+    "pointWristTolerance": 0.15,
+    "pointElbowTolerance": 0.12,
+    "pointSideOffset": 0.2,
+    "pointHoldMs": 250,
+    "cueTimeoutMs": 3000
   },
   // Hand zones as fractions of the image width (0 = left edge, 1 = right edge)
   "zones": [

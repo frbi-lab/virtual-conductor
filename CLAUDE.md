@@ -10,36 +10,59 @@ Goal: a conducting simulator in which the orchestra genuinely follows the conduc
 
 ## Architecture (src/scripts)
 - main.js – app state; wires modules together
-- pose-controller.js – webcam → PoseNet → tempo, volume, section, stop
-- audio-player.js – Tone.js Transport plays song.json note by note via Samplers
+- pose-controller.js – webcam → PoseNet → beats, free hand → tempo, alignment, volume, sections
+- beat-detector.js – beat (ictus) detection, hand roles, tempo
+- beat-pattern.js – which beat of the bar (4/4, 3/4, 2/4 templates); bar-alignment maths
+- expression-hand.js – free hand: dynamics by movement, cues by pointing
+- audio-player.js – Tone.js Transport plays song.json note by note via Samplers; bar alignment
 - renderer.js / orchestra.js / posenet-renderer.js – DOM UI, PIXI orchestra, skeleton overlay
 - config.js – all tuning constants (tempo limits, zones, smoothing)
 
-## How conducting is interpreted
-- **Tempo (default `tempoMode: "ictus"`, src/scripts/beat-detector.js):** follows the raw
-  height of both wrists; the more active wrist conducts. A beat = lowest point of a stroke
-  (stroke ≥ 5 % of arm span deep, confirmed after the hand rises 1.5 %), timed with
-  sub-frame interpolation. Tempo = average beat interval over one bar (beats per bar from
-  the song's time signature), which cancels the different stroke shapes of beats 1–4.
-  Missed beats (~2×/3× interval) are corrected; a big tempo jump needs a second
-  confirming beat. **No strokes → tempo unchanged, music keeps playing.** After a pause
-  longer than 4 beats, the next two beats measure a fresh tempo.
-- Music starts on the 2nd detected beat (first one that defines a tempo), like an upbeat.
-- A red frame flashes on each detected beat (posenet-renderer.js) – useful for tuning.
+## How conducting is interpreted (default `tempoMode: "ictus"`)
+- **Hand roles (beat-detector.js):** found automatically – the hand with more beat strokes in
+  the last 4 s beats time; the other only takes over with 3 more strokes. When the roles are
+  set or change, the tempo is re-measured from that hand's own strokes.
+- **Beats:** a beat = lowest point of a stroke (≥ 3.5 % of arm span deep, measured from the
+  highest point of the last second; confirmed after a 1.5 % rebound), sub-frame interpolated.
+  Frames are timed when captured, not after PoseNet (that would make every beat late).
+  Tempo = average beat interval over one bar. Strokes sooner than 0.55 beat are strays; an
+  evenly spaced run of "strays" is accepted as a faster tempo (escapes a half-tempo lock).
+  **No strokes → tempo unchanged, music keeps playing.** Music starts on the 2nd beat.
+- **Beat pattern (beat-pattern.js):** each beat's shape (sideways position, sideways travel,
+  stroke depth; mirrored for a left beating hand) is matched against templates for 4/4
+  (down–in–out–up), 3/4 and 2/4 over the last two bars. Locks after ~6–7 beats. Used to
+  (a) show the beat number, (b) skip tempo updates from strokes that don't fit the expected
+  beat, (c) decide "slower beat or missed beat?" and which beat follows a pause.
+- **Bar alignment (audio-player.js alignToBeat, config `alignment`):** on each beat the music's
+  bar position is compared with the conductor's beat; small offsets are corrected by playing up
+  to 25 % faster/slower for one beat, offsets ≥ 0.75 beat jump by whole beats.
+- **Free hand (expression-hand.js, config `expression`):** dynamics by movement – hand up =
+  crescendo, down = diminuendo, still = keep (speed = line fit over 0.5 s; ignored below 0.05 or
+  above 0.9 arm spans/s, so jitter and dropping the arm don't count; only while the hand is
+  raised). Cues: elbow + wrist raised to shoulder height and held 250 ms = pointing; left /
+  ahead / right picks high strings / everyone / low strings; the section comes in on the next beat.
+- Screen: beat number, dynamics bar and cue text bottom right (renderer.js renderBeat etc.);
+  a red frame flashes on each detected beat (posenet-renderer.js).
 - `stopWhenStill` / `stopWhenPoseLost` (config.js) restore the old pause behaviour.
-- `tempoMode: "speed"`: original 2018 method (tempo = wrist speed / arm span).
-- Volume = height of the higher hand. Sections = horizontal hand midpoint (3 zones).
+- `tempoMode: "speed"`: original 2018 method (tempo = wrist speed / arm span; volume = hand
+  height; section = hand midpoint).
 - Calibration = T-pose (arm span).
 
-## Testing the beat detector without a camera
-Simulated conducting tests (vite-node) were used to choose the defaults in config.js `beats`:
-steady-tempo error ≤ ~3 % at 15–20 fps with 4–8 px tracking noise; ritardando followed with
-~half a bar lag. Not yet validated against real webcam tracking.
+## Testing without a camera
+`npm run simulate` (tools/simulate-conducting.mjs) runs the gesture modules on synthetic 2D
+conducting (4/4, 3/4, 2/4; 15–20 fps; 4–8 px jitter; normal and small strokes; tempo changes;
+a 4 s hold; a free hand doing crescendo / diminuendo / cues) and prints pattern accuracy,
+tempo error, bar alignment and role/dynamics/cue results. Synthetic paths are a
+simplification: real PoseNet noise and Frank's movements still need a camera trial.
+Known weak spot: holding still with heavy jitter can create a phantom beat; after a pause
+the bar count may then be off until it re-locks (~4 beats).
 
 ## Planned improvements
-1. Replace PoseNet (tfjs 0.13) with MediaPipe hand/pose landmarker.
-2. Phase alignment: let the music land on the detected beat, not just match its tempo.
-3. More instruments / full-orchestra pieces (MIDI → JSON via https://tonejs.github.io/Midi/).
+1. Real-camera trial: tune `beats`, `expression`, `alignment` in config.js.
+2. Replace PoseNet (tfjs 0.13) with MediaPipe hand/pose landmarker (palm direction, fingers).
+3. Expression / phrasing from the free hand (beyond loud/soft); stroke size as dynamics.
+4. More instruments / full-orchestra pieces (MIDI → JSON via https://tonejs.github.io/Midi/).
+5. Tutorial GIFs still show the 2018 gestures (texts are updated).
 
 ## Gotchas found while reviving it (Oct 2026)
 - Original Parcel 1 build is dead on current Node (deasync); now Vite 5 (vite.config.mjs).

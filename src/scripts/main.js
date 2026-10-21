@@ -68,6 +68,7 @@ class App {
       renderer: this.renderer,
       handleCalibration: this.handleCalibration.bind(this),
       setTempo: this.setTempo.bind(this),
+      alignToBeat: this.audioPlayer.alignToBeat.bind(this.audioPlayer),
       getBeatLength: this.audioPlayer.getBeatLength.bind(this.audioPlayer),
       setInstrumentGroup: this.audioPlayer.setInstrumentGroup.bind(this.audioPlayer),
       setVelocity: this.audioPlayer.setVelocity.bind(this.audioPlayer),

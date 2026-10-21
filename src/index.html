@@ -148,8 +148,9 @@ under the License.
     <section class="tutorial-part tutorial-part-1">
       <div class="card tutorial-part-content">
         <div class="tutorial-text">
-          Make the orchestra play by moving your arms.
-          <br>The faster you go, the faster they go.
+          Beat time with one hand – the orchestra plays on your beats.
+          <br>Give one preparatory beat first; the music starts on the next.
+          <br>4/4: down, in, out, up.
         </div>
         <div class="tutorial-image">
           <img src="assets/tutorial-conducting.gif">
@@ -162,7 +163,8 @@ under the License.
     <section class="tutorial-part tutorial-part-2">
       <div class="card tutorial-part-content">
         <div class="tutorial-text">
-          Move up and down to play louder and softer
+          With your other hand: move it up to play louder,
+          <br>down to play softer. Hold it still to keep the volume.
         </div>
         <div class="tutorial-image">
           <img src="assets/tutorial-volume.gif">
@@ -175,7 +177,9 @@ under the License.
     <section class="tutorial-part tutorial-part-3">
       <div class="card tutorial-part-content">
         <div class="tutorial-text">
-          Move from side-to-side to control which sections play
+          Point at a section with your free arm (raised to shoulder height):
+          <br>left = high strings, ahead = everyone, right = low strings.
+          <br>They come in on your next beat.
         </div>
         <div class="tutorial-image">
           <img src="assets/tutorial-sections.gif">
@@ -245,6 +249,18 @@ under the License.
       </div>
       <div class="instructions">
         <p>Fit your body in frame, Maestro. This is a one person experiment.</p>
+      </div>
+    </div>
+
+    <!-- Live feedback while conducting: beat of the bar, dynamics, cues -->
+    <div class="conducting-hud">
+      <div class="hud-beat" title="Beat of the bar (· = pattern not recognised yet)">·</div>
+      <div class="hud-side">
+        <div class="hud-dynamics" title="Dynamics (free hand: up = louder, down = softer)">
+          <div class="hud-dynamics-level"></div>
+        </div>
+        <div class="hud-dynamics-label"></div>
+        <div class="hud-cue"></div>
       </div>
     </div>
   </section>

@@ -23,6 +23,7 @@ import config from '../config';
 import * as posenet from '@tensorflow-models/posenet';
 import PosenetRenderer from './posenet-renderer';
 import BeatDetector from './beat-detector';
+import ExpressionHand from './expression-hand';
 import { smooth, smoothNum } from './smoothing';
 import { getKeypoint, getKeypoints, getMidpoint, getDistance, getAverageDifference, getDistanceFromOrigin, arrayWithLargestVariation } from './helpers';
 
@@ -43,6 +44,7 @@ export default class PoseController {
       maxBpm: config.detection.maximumBpm,
       beatsPerBar: props.beatsPerBar || 4
     }, config.beats));
+    this.expressionHand = new ExpressionHand(config.expression);
   }
 
   /* Create the video/canvas objects and start the neural net */
@@ -84,6 +86,9 @@ export default class PoseController {
 
   async processFrame() {
     this.isEstimatingPose = true;
+    // Time the frame when it is captured: PoseNet takes tens of milliseconds,
+    // and timing after it would make every beat late by that much
+    this.frameTime = performance.now();
     this.pose = await this.getPose();
     this.isEstimatingPose = false;
 
@@ -98,21 +103,26 @@ export default class PoseController {
     // New conducting round (first start or after restart): start fresh
     if (this.props.state.conducting && !this.wasConducting) {
       this.beatDetector.reset();
+      this.expressionHand.reset();
       this.playedFirstNote = false;
+      if (config.detection.tempoMode === 'ictus') {
+        this.props.setInstrumentGroup(1); // everyone plays until a cue says otherwise
+        this.props.setVelocity(this.expressionHand.level);
+      }
     }
     this.wasConducting = this.props.state.conducting;
 
     if (this.pose && this.props.state.conducting) {
       if (config.detection.tempoMode === 'ictus') {
         this.handleBeats();
+        this.handleExpression();
       } else {
         this.detectTempo().then((tempo) => {
           if (this.playedFirstNote) this.props.setTempo(tempo);
         }).catch(() => { /* Ignore */ });
+        this.props.setInstrumentGroup(this.getHandZone());
+        this.props.setVelocity(this.getNormalisedHeight());
       }
-
-      this.props.setInstrumentGroup(this.getHandZone());
-      this.props.setVelocity(this.getNormalisedHeight());
       if (config.detection.tempoMode !== 'ictus' || config.detection.stopWhenStill) {
         this.setStoppingTimeout(); // Stop if hands not moving
       }
@@ -150,13 +160,18 @@ export default class PoseController {
       // below lags and flattens the bottom of each stroke
       const raw = (part) => {
         const k = getKeypoint(pose, part);
-        return k && k.score >= config.posenet.minPartConfidence ? k.position.y : null;
+        return k && k.score >= config.posenet.minPartConfidence ? { x: k.position.x, y: k.position.y } : null;
       };
-      this.rawWristY = { left: raw('leftWrist'), right: raw('rightWrist') };
+      // Index 0 / 1 = PoseNet's 'left' / 'right' side throughout (see note at top)
+      this.raw = {
+        wrists: [raw('leftWrist'), raw('rightWrist')],
+        elbows: [raw('leftElbow'), raw('rightElbow')],
+        shoulders: [raw('leftShoulder'), raw('rightShoulder')]
+      };
       return smooth(pose, this.armspan);
     } else {
       this.poseVisible = false;
-      this.rawWristY = null;
+      this.raw = null;
       if (config.detection.tempoMode !== 'ictus' || config.detection.stopWhenPoseLost) this.props.stop();
       return;
     }
@@ -231,17 +246,47 @@ export default class PoseController {
      the orchestra simply continues at the last tempo. The music starts on the
      second beat (the first one that defines a tempo), like an upbeat. */
   handleBeats() {
-    if (!this.rawWristY) return;
-    const ev = this.beatDetector.update(performance.now(), this.rawWristY.left, this.rawWristY.right, this.armspan);
+    if (!this.raw) return;
+    const ev = this.beatDetector.update(this.frameTime, this.raw.wrists, this.armspan, this.leftHandSides());
     if (!ev) return;
     this.posenetRenderer.flashBeat();
-    if (ev.bpm) {
-      this.props.setTempo(ev.bpm);
-      if (!this.playedFirstNote) {
-        this.playedFirstNote = true;
-        this.props.start();
-      }
+    this.props.renderer.renderBeat(ev.beatNumber);
+
+    // A cue given by the free hand comes in on this beat
+    const cue = this.expressionHand.takeCue();
+    if (cue !== null) {
+      this.props.setInstrumentGroup(cue);
+      this.props.renderer.renderGroup(cue);
     }
+
+    if (ev.bpm) this.props.setTempo(ev.bpm);
+    if (ev.bpm && !this.playedFirstNote) {
+      this.playedFirstNote = true;
+      this.props.start();
+    } else if (this.playedFirstNote) {
+      this.props.alignToBeat(ev.beatTime, ev.beatNumber);
+    }
+  }
+
+  /* Which wrist is the conductor's left hand? In the mirrored image the
+     conductor's left side has the smaller x. Decided by the shoulders, which
+     never cross; PoseNet's own labels are swapped by the mirroring. */
+  leftHandSides() {
+    const s = this.raw && this.raw.shoulders;
+    if (s && s[0] && s[1]) return [s[0].x < s[1].x, s[1].x < s[0].x];
+    return [false, true];
+  }
+
+  /* The free hand: dynamics (move up / down) and cues (point at a section) */
+  handleExpression() {
+    const beatHand = this.beatDetector.beatHand;
+    if (beatHand === null || !this.raw) return;
+    const i = 1 - beatHand;
+    const st = this.expressionHand.update(this.frameTime, {
+      wrist: this.raw.wrists[i], elbow: this.raw.elbows[i], shoulder: this.raw.shoulders[i]
+    }, this.armspan);
+    this.props.setVelocity(st.level);
+    this.props.renderer.renderExpression(st);
   }
 
   /* Stop music if hands not moving */
