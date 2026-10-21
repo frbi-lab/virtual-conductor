@@ -1,3 +1,18 @@
+# Virtual Conductor
+
+Conduct a virtual string orchestra with your webcam: the orchestra follows the tempo of your beat.
+
+A personal fork of Google Creative Lab's archived [Semi-Conductor](https://github.com/googlecreativelab/semi-conductor) (2018, Apache 2.0), revived for current browsers and tooling and extended:
+
+- **Tempo from your beat:** the lowest point of each stroke is detected and the tempo is set from the time between beats (averaged over one bar). If you stop beating, the orchestra keeps the last tempo.
+- Runs on current Node/browsers (Vite, Tone.js 13.8), free string samples via `npm run fetch-samples`, crash fixes in the tracking loop.
+
+See the [setup instructions](#personal-fork-how-to-run-2026) below and `CLAUDE.md` for architecture notes. Changes from the original are listed in the git history.
+
+---
+
+*Original README follows.*
+
 <table>
   <tr>
     <td>
