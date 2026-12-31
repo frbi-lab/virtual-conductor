@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "fetch-samples": "node tools/fetch-samples.mjs",
-    "test": "node --test test/ensemble-timing.test.mjs"
+    "test": "node --test test/ensemble-timing.test.mjs",
+    "simulate": "node tools/simulate-conducting.mjs"
   },
   "dependencies": {
     "@tensorflow-models/posenet": "0.2.3",

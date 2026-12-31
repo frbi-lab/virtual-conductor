@@ -9,7 +9,15 @@ the conductor stops beating, the orchestra keeps the last tempo.
 Image coordinates: y grows downwards, so "lowest point" = local MAXIMUM of y.
 All distances are relative to the calibrated arm span, so the detector works
 regardless of how far the conductor stands from the camera.
+
+Which hand beats is found automatically: the hand that produced the most beat
+strokes recently (with hysteresis, so the other hand can shape dynamics or
+give cues without taking over). Each beat also carries its shape (sideways
+position, sideways travel, depth), which beat-pattern.js uses to tell which
+beat of the bar it is.
 */
+
+import BeatPattern from './beat-pattern.js';
 
 const DEFAULTS = {
   minBpm: 40,
@@ -18,6 +26,9 @@ const DEFAULTS = {
   minStrokeDepth: 0.05,
   // After the low point, the hand must rise at least this far to confirm it
   reboundHeight: 0.015,
+  // A stroke starts from the highest point within this time. A hand held
+  // still for long would otherwise collect tracking jitter into a "stroke".
+  strokeWindowMs: 1000,
   // Tempo = average beat length over this many beats. Set to the beats per bar
   // (4 in 4/4): stroke shapes differ per beat position, and averaging over a
   // full bar cancels the small timing bias that this causes.
@@ -30,8 +41,12 @@ const DEFAULTS = {
   // Reset the tempo history after a pause this many beats long; the next
   // two beats then define a fresh tempo (the old tempo still plays meanwhile)
   pauseResetBeats: 4,
-  // Which wrist conducts: the one with the larger vertical range in this window
-  activityWindowMs: 1500,
+  // Which wrist conducts: the one with more beat strokes in this window.
+  // The other hand only takes over with this many more strokes.
+  roleWindowMs: 4000,
+  roleSwitchLead: 3,
+  // A stroke sooner than this fraction of the current beat is a stray movement
+  strayRatio: 0.55,
   // Average the wrist height over this many frames to suppress tracking jitter.
   // Delays every beat equally (~1 frame), so the tempo is unaffected.
   smoothingFrames: 2
@@ -44,55 +59,60 @@ class WristTracker {
   }
 
   reset() {
-    this.samples = [];   // recent {t, y} for activity measurement
+    this.beatTimes = []; // recent beat times of this hand (for the hand roles)
     this.phase = 'up';   // 'up': hand rising/at top, 'down': stroke in progress
-    this.top = null;     // highest point since the last beat
+    this.top = null;     // highest point recently (see strokeWindowMs)
+    this.upSamples = []; // samples while waiting for the next stroke
     this.low = null;     // lowest point of the current stroke {t, y, before, after}
     this.prev = null;    // previous sample
     this.raw = [];       // last raw heights for smoothing
   }
 
-  /* Vertical range of motion over the activity window (in px) */
-  activity(now) {
-    let lo = Infinity, hi = -Infinity, n = 0;
-    for (const p of this.samples) {
-      if (now - p.t > this.opts.activityWindowMs) continue;
-      lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); n++;
-    }
-    return n < 2 ? 0 : hi - lo;
+  /* Number of beat strokes in the role window */
+  strokes(now) {
+    while (this.beatTimes.length && now - this.beatTimes[0] > this.opts.roleWindowMs) this.beatTimes.shift();
+    return this.beatTimes.length;
   }
 
-  /* Feed one sample; returns the (interpolated) time of a beat, or null */
-  update(t, yRaw, armspan) {
+  /* Feed one sample; returns a beat { t, x, y, dx, drop } (pixels), or null */
+  update(t, xRaw, yRaw, armspan) {
     // Moving average over the last few frames (time = average time, so no bias)
-    this.raw.push({ t, y: yRaw });
+    this.raw.push({ t, x: xRaw, y: yRaw });
     if (this.raw.length > this.opts.smoothingFrames) this.raw.shift();
-    const y = this.raw.reduce((a, p) => a + p.y, 0) / this.raw.length;
-    t = this.raw.reduce((a, p) => a + p.t, 0) / this.raw.length;
-    const s = { t, y };
-    this.samples.push(s);
-    while (t - this.samples[0].t > this.opts.activityWindowMs) this.samples.shift();
+    const avg = (k) => this.raw.reduce((a, p) => a + p[k], 0) / this.raw.length;
+    const y = avg('y'), x = avg('x');
+    t = avg('t');
+    const s = { t, x, y };
     const prev = this.prev;
     this.prev = s;
     let beat = null;
 
     if (this.phase === 'up') {
+      this.upSamples.push(s);
+      while (t - this.upSamples[0].t > this.opts.strokeWindowMs) this.upSamples.shift();
       if (!this.top || y < this.top.y) this.top = s;
+      if (t - this.top.t > this.opts.strokeWindowMs) {
+        this.top = this.upSamples.reduce((a, p) => (p.y < a.y ? p : a));
+      }
       // Hand has dropped far enough below the top: a stroke has begun
       if (y - this.top.y >= this.opts.minStrokeDepth * armspan) {
         this.phase = 'down';
-        this.low = { t, y, before: prev, after: null };
+        this.low = { t, x, y, before: prev, after: null };
       }
     } else {
       if (y >= this.low.y) {
-        this.low = { t, y, before: prev, after: null };   // still going down
+        this.low = { t, x, y, before: prev, after: null };   // still going down
       } else {
         if (!this.low.after) this.low.after = s;          // first sample after the low point
         // Hand has risen far enough from the low point: confirm the beat
         if (this.low.y - y >= this.opts.reboundHeight * armspan) {
-          beat = interpolatePeakTime(this.low);
+          const low = this.low;
+          beat = { t: interpolatePeakTime(low), x: low.x, y: low.y,
+                   dx: low.x - this.top.x, drop: low.y - this.top.y };
+          this.beatTimes.push(beat.t);
           this.phase = 'up';
           this.top = s;
+          this.upSamples = [s];
         }
       }
     }
@@ -119,11 +139,16 @@ export default class BeatDetector {
   constructor(options = {}) {
     this.opts = Object.assign({}, DEFAULTS, options);
     this.wrists = [new WristTracker(this.opts), new WristTracker(this.opts)];
+    this.pattern = new BeatPattern(this.opts.beatsPerBar);
     this.reset();
   }
 
   reset() {
     this.wrists.forEach(w => w.reset());
+    this.pattern.reset();
+    this.beatHand = null; // 0 or 1 once known
+    this.index = -1;      // running beat count, including missed beats
+    this.strokeTimes = []; // all recent strokes of the beating hand (incl. strays)
     this.beatTimes = [];
     this.intervals = [];
     this.beatCount = 0;
@@ -134,43 +159,127 @@ export default class BeatDetector {
   get beatInterval() { return this.bpm ? 60000 / this.bpm : null; }
 
   /*
-    Feed one camera frame. yLeft / yRight are wrist heights in pixels
-    (null if the wrist was not detected reliably).
-    Returns null, or { beat: true, beatCount, beatTime, bpm } when a beat is detected.
-    bpm is the updated tempo, or null if this beat did not define one yet.
+    Feed one camera frame. wrists = [{x, y}, {x, y}] in pixels (an entry is
+    null if that wrist was not detected reliably). mirror[i] is true if wrist i
+    is the conductor's left hand (its pattern is mirrored).
+    Returns null, or when the beating hand gives a beat:
+    { beat: true, beatCount, beatTime, bpm, hand, beatNumber, patternLocked }
+    bpm is the updated tempo, or null if this beat did not change it.
+    beatNumber is the beat of the bar (1..n), or null until the pattern is known.
   */
-  update(t, yLeft, yRight, armspan) {
-    const ys = [yLeft, yRight];
+  update(t, wrists, armspan, mirror = [false, false]) {
     const beats = [null, null];
-    ys.forEach((y, i) => {
-      if (y !== null && Number.isFinite(y)) beats[i] = this.wrists[i].update(t, y, armspan);
+    wrists.forEach((w, i) => {
+      if (w && Number.isFinite(w.x) && Number.isFinite(w.y)) beats[i] = this.wrists[i].update(t, w.x, w.y, armspan);
     });
 
-    // Use the beat from the more active (conducting) hand only
-    const active = this.wrists[0].activity(t) >= this.wrists[1].activity(t) ? 0 : 1;
-    const beatTime = beats[active];
-    if (beatTime === null) return null;
+    // Hand roles: the hand with clearly more strokes beats
+    const strokes = this.wrists.map(w => w.strokes(t));
+    const before = this.beatHand;
+    if (this.beatHand === null) {
+      if (strokes[0] >= 2 || strokes[1] >= 2) this.beatHand = strokes[0] >= strokes[1] ? 0 : 1;
+    } else {
+      const other = 1 - this.beatHand;
+      if (strokes[other] >= strokes[this.beatHand] + this.opts.roleSwitchLead) this.beatHand = other;
+    }
+    if (this.beatHand !== before) {
+      // Earlier beats may have come from the other hand (e.g. a twitch of the
+      // resting hand): measure again from this hand's own strokes
+      const own = this.wrists[this.beatHand].beatTimes;
+      const prev = beats[this.beatHand] ? own[own.length - 2] : own[own.length - 1];
+      this.restart(prev);
+    }
+    // Before the roles are known, the first stroke of either hand counts
+    const hand = this.beatHand !== null ? this.beatHand : (beats[0] ? 0 : 1);
+    const b = beats[hand];
+    if (!b) return null;
 
-    return this.registerBeat(beatTime);
+    const sign = mirror[hand] ? -1 : 1;
+    return this.registerBeat(b.t, hand, {
+      x: sign * b.x / armspan, dx: sign * b.dx / armspan, drop: b.drop / armspan
+    });
   }
 
-  registerBeat(beatTime) {
+  /* New measurement starting from one known beat time (the tempo is kept) */
+  restart(lastBeatTime) {
+    this.pattern.reset();
+    this.intervals = [];
+    this.pending = null;
+    this.strokeTimes = [];
+    this.beatTimes = lastBeatTime !== undefined ? [lastBeatTime] : [];
+    this.index = lastBeatTime !== undefined ? 0 : -1;
+  }
+
+  /*
+    Strokes rejected as strays, but evenly spaced: the conductor really beats
+    this fast (e.g. the tempo was first measured at half speed). Returns the
+    new beat interval, or null.
+  */
+  checkStrayRun() {
+    const s = this.strokeTimes;
+    if (s.length < 5) return null;
+    const iv = [];
+    for (let i = s.length - 4; i < s.length; i++) iv.push(s[i] - s[i - 1]);
+    const mean = iv.reduce((a, b) => a + b, 0) / iv.length;
+    if (mean >= 0.7 * this.beatInterval || 60000 / mean > this.opts.maxBpm) return null;
+    return iv.every(v => Math.abs(v / mean - 1) <= 0.2) ? mean : null;
+  }
+
+  registerBeat(beatTime, hand = 0, shape = null) {
     const o = this.opts;
     const last = this.beatTimes[this.beatTimes.length - 1];
-    const result = (bpm) => ({ beat: true, beatCount: this.beatCount, beatTime, bpm });
+    let step = 1;
+    let pat = { beatNumber: null, locked: false, fits: true };
+    const result = (bpm) => ({ beat: true, beatCount: this.beatCount, beatTime, bpm, hand,
+                               beatNumber: pat.beatNumber, patternLocked: pat.locked });
+    const addToPattern = () => {
+      this.index += step;
+      if (shape) pat = this.pattern.add(this.index, shape);
+    };
 
     if (last === undefined) {               // very first beat: no tempo yet
       this.beatTimes.push(beatTime);
       this.beatCount++;
+      addToPattern();
       return result(null);
     }
 
     let interval = beatTime - last;
     if (interval < 60000 / o.maxBpm) return null;   // too soon: jitter, ignore
+    this.strokeTimes.push(beatTime);
+    if (this.strokeTimes.length > 6) this.strokeTimes.shift();
+    if (this.beatInterval && interval < o.strayRatio * this.beatInterval) {
+      const faster = this.checkStrayRun();
+      if (faster === null) return null;                // stray stroke
+      // Evenly spaced "strays": accept them as the real, faster beat
+      this.restart(beatTime);
+      this.intervals = [faster];
+      this.bpm = 60000 / faster;
+      this.beatCount++;
+      return result(this.bpm);
+    }
+
+    // How many beats this interval spans (missed beats, or a pause)
+    if (this.beatInterval) {
+      const ratio = interval / this.beatInterval;
+      const n = Math.round(ratio);
+      if (n >= 2 && n <= 3 && Math.abs(ratio - n) <= o.missedBeatTolerance) step = n;
+      else if (ratio > o.pauseResetBeats) {
+        // After a pause the conductor continues with some beat of the bar:
+        // take the one the stroke looks like (default: simply the next beat)
+        step = shape ? this.pattern.bestStep(this.index, shape, Array.from({ length: o.beatsPerBar }, (_, i) => i + 1)) : 1;
+      }
+      else if (ratio > 1 + o.outlierRatio && ratio < 3.5 && shape) {
+        // Ambiguous: a much slower beat, or a missed one? Let the beat's
+        // shape decide (e.g. a deep downstroke where beat 4 was due = beat 4 was missed)
+        step = this.pattern.bestStep(this.index, shape, ratio < 2 ? [1, 2] : [2, 3]);
+      }
+    }
 
     this.beatTimes.push(beatTime);
     if (this.beatTimes.length > 8) this.beatTimes.shift();
     this.beatCount++;
+    addToPattern();
 
     // Long pause (or slower than plausible): start a fresh measurement.
     // The orchestra keeps playing at the old tempo until a new one is known.
@@ -181,11 +290,13 @@ export default class BeatDetector {
       return result(null);
     }
 
+    // Once the bar pattern is known, a stroke that does not look like the
+    // expected beat (e.g. a stray movement) does not change the tempo
+    if (pat.locked && !pat.fits) return result(null);
+
     if (this.beatInterval) {
       // Missed beats: an interval of ~2× or ~3× the current beat
-      const ratio = interval / this.beatInterval;
-      const n = Math.round(ratio);
-      if (n >= 2 && n <= 3 && Math.abs(ratio - n) <= o.missedBeatTolerance) interval /= n;
+      interval /= step;
 
       // Big jump in tempo: only accept once a second beat confirms it
       const r = interval / this.beatInterval;

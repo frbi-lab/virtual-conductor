@@ -64,6 +64,9 @@
 .video-container {
   min-width: $video-width;
   min-height: $video-height;
+  // Keep the 2018 layout height (500px) when the camera image is wider and
+  // flatter, so the small video still sits in the gap of the orchestra stage
+  margin-top: calc(500px - #{$video-height});
   // For transition
   transform: scale(1);
   transition: transform 1.5s ease-in-out;
@@ -71,10 +74,8 @@
 
 .calibration-overlay {
   position: absolute;
-  min-width: 600px;
-  width: 600px;
-  height: 500px;
-  min-height: 500px;
+  width: $video-width;
+  height: $video-height;
   background: rgba(255, 0, 0, 0.3);
   display: flex;
   align-items: flex-end;
@@ -82,7 +83,7 @@
 }
 
 .calibration-overlay img {
-  width: 500px;
+  height: 92%;
 }
 
 .calibration-overlay.success {
@@ -92,10 +93,8 @@
 .conducting-overlay {
   display: none;
   position: absolute;
-  min-width: 600px;
-  width: 600px;
-  height: 500px;
-  min-height: 500px;
+  width: $video-width;
+  height: $video-height;
   background: rgba(27, 25, 111, 0.33);
 }
 
@@ -122,8 +121,8 @@
   align-items: center;
   justify-content: center;
   // background: rgba($secondary-color, 0.5);
-  width: 600px;
-  height: 500px;
+  width: $video-width;
+  height: $video-height;
   position: absolute;
   opacity: 0;
   transition: opacity 1.5s ease-in-out;
@@ -151,7 +150,7 @@
   color: rgba(255,255,255,0.5);
   font-weight: bold;
   font-size: 58px;
-  width: 600px;
+  width: $video-width;
   text-align: center;
   opacity: 0;
   transition: opacity 2.5s ease-in-out;
@@ -159,16 +158,16 @@
 }
 
 .video-label.left {
-  width: 500px;
-  left: -300px;
-  top: 250px;
+  width: $video-height;
+  left: calc(-50px - #{$video-height} / 2);
+  top: calc(#{$video-height} / 2);
   transform: rotateZ(-90deg);
 }
 
 .video-label.right {
-  width: 500px;
-  right: -300px;
-  top: 250px;
+  width: $video-height;
+  right: calc(-50px - #{$video-height} / 2);
+  top: calc(#{$video-height} / 2);
   transform: rotateZ(-90deg);
 }
 
@@ -291,7 +290,8 @@
 }
 
 .conducting-mode .video-container {
-  transform: scale(0.4);
+  // 0.3 of the 800px-wide image ≈ the original 0.4 of 600px
+  transform: scale(0.3);
 }
 
 .conducting-mode .video-label {
@@ -347,4 +347,65 @@
 
 .conducting-mode .ensemble-control {
   display: block;
+}
+
+/* Conducting feedback (beat, dynamics, cue) */
+
+.conducting-hud {
+  position: absolute;
+  right: 40px;
+  bottom: 40px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  color: white;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.5s ease-in-out;
+}
+
+.conducting-mode .conducting-hud {
+  opacity: 1;
+}
+
+.hud-beat {
+  font-size: 96px;
+  font-weight: bold;
+  line-height: 1;
+  min-width: 70px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.6);
+  transition: color 0.3s ease-out, transform 0.3s ease-out;
+}
+
+.hud-beat.flash {
+  color: $primary-color;
+  transform: scale(1.15);
+  transition: none;
+}
+
+.hud-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 180px;
+}
+
+.hud-dynamics {
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+}
+
+.hud-dynamics-level {
+  height: 100%;
+  width: 60%;
+  background: $primary-color;
+}
+
+.hud-dynamics-label,
+.hud-cue {
+  font-size: 16px;
+  min-height: 20px;
 }

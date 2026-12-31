@@ -26,6 +26,9 @@ import Orchestra from './orchestra';
 import roseImageSrc from '../assets/rose.svg';
 import applause from '../assets/applause.mp3';
 
+// Instrument groups, in the order of config.zones
+const GROUP_NAMES = ['high strings', 'everyone', 'low strings'];
+
 export default class Renderer {
   constructor(props) {
     this.props = props;
@@ -212,6 +215,33 @@ export default class Renderer {
 
   /* === CONDUCTING PAGE FUNCTIONS === */
 
+  /* Beat of the bar (1..n), or null while the pattern is not recognised */
+  renderBeat(beatNumber) {
+    const el = document.querySelector('.hud-beat');
+    el.textContent = beatNumber || '·';
+    el.classList.add('flash');
+    clearTimeout(this.beatFlashTimer);
+    this.beatFlashTimer = setTimeout(() => el.classList.remove('flash'), 120);
+  }
+
+  /* Free hand: dynamics level/trend and a pending cue */
+  renderExpression(state) {
+    document.querySelector('.hud-dynamics-level').style.width = Math.round(state.level * 100) + '%';
+    const label = state.trend > 0 ? 'cresc. ▲' : state.trend < 0 ? 'dim. ▼' : '';
+    document.querySelector('.hud-dynamics-label').textContent = label;
+    if (state.pendingCue !== null) {
+      document.querySelector('.hud-cue').textContent = 'Cue: ' + GROUP_NAMES[state.pendingCue] + ' – next beat';
+    } else if (this.cueText) {
+      document.querySelector('.hud-cue').textContent = this.cueText;
+    }
+  }
+
+  /* A section came in after a cue */
+  renderGroup(group) {
+    this.cueText = 'Playing: ' + GROUP_NAMES[group];
+    document.querySelector('.hud-cue').textContent = this.cueText;
+  }
+
   renderCalibrationSuccess() {
     this.elems.calibrationOverlay.classList.add('success');
     hide(this.elems.calibrationOverlayImg)
@@ -277,8 +307,24 @@ export default class Renderer {
     
     // Send promise to return video object once stream is loaded
     return new Promise((resolve) => {
-      video.onloadedmetadata = () => { resolve (video) };
+      video.onloadedmetadata = () => {
+        this.fitDisplayToCamera(video);
+        resolve(video);
+      };
     });
+  }
+
+  /* Use the camera's real aspect ratio, so the whole picture is used
+     instead of a stretched or cropped part of it */
+  fitDisplayToCamera(video) {
+    if (video.videoWidth && video.videoHeight) {
+      config.display.height = Math.round(config.display.width * video.videoHeight / video.videoWidth);
+    }
+    video.width = config.display.width;
+    video.height = config.display.height;
+    const style = document.documentElement.style;
+    style.setProperty('--video-width', config.display.width + 'px');
+    style.setProperty('--video-height', config.display.height + 'px');
   }
 
   setupVideoCanvas() {
@@ -292,10 +338,12 @@ export default class Renderer {
   async getStream() {
     return await navigator.mediaDevices.getUserMedia({
       audio: false,
+      // Ask for the camera's normal widescreen picture. Requesting the
+      // display size (formerly 600x500) made the browser crop the sides.
       video: {
         facingMode: 'user',
-        width: config.display.width,
-        height: config.display.height
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
       }
     });
   }
@@ -351,6 +399,9 @@ export default class Renderer {
 
   /* Called when the experience restarts */
   renderRestart() {
+    this.cueText = '';
+    document.querySelector('.hud-cue').textContent = '';
+    document.querySelector('.hud-beat').textContent = '·';
     this.props.restart();
     this.renderSongProgress(0);
     this.isFinishPage = false;

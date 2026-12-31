@@ -24,6 +24,7 @@ import config from '../config.js';
 import { getBeatLengthFromTempo, constrain } from './helpers';
 import EnsembleTiming from './ensemble-timing';
 import { alignOnset } from './sample-onset';
+import { alignmentTempo } from './beat-pattern';
 
 export default class AudioPlayer {
   constructor(props) {
@@ -35,6 +36,8 @@ export default class AudioPlayer {
     this.totalMeasures = (props.song.duration / 60) * (props.song.header.bpm / 4);
     this.ensembleTiming = new EnsembleTiming(
       props.song.tracks.map(track => track.instrument), config.ensemble);
+    this.beatsPerBar = (props.song.header.timeSignature || [4])[0];
+    this.baseBpm = props.song.header.bpm; // the conductor's tempo, without alignment nudges
     this.loadInstruments();
   }
 
@@ -45,10 +48,38 @@ export default class AudioPlayer {
 
   /* Called from main.js when tempo received from PoseController */
   setTempo(tempo) {
-    Tone.Transport.bpm.value = constrain(tempo, {
+    this.baseBpm = constrain(tempo, {
       min: 0,
       max: config.detection.maximumBpm
     });
+    if (!this.alignTimer) Tone.Transport.bpm.value = this.baseBpm;
+  }
+
+  /*
+    Called on each conducting beat (ictus mode). Brings the music onto the
+    beat: beatNumber (1..n) is the beat of the bar the conductor gave, or null
+    if not known yet (then the music only moves to its nearest beat).
+    beatTime is the beat's performance.now() time.
+  */
+  alignToBeat(beatTime, beatNumber) {
+    const opts = config.alignment || {};
+    if (opts.enabled === false || Tone.Transport.state !== 'started') return;
+    // Audio time at which the beat was given (what was sounding at that moment)
+    const raw = Tone.context.rawContext || {};
+    const outputLatency = raw.outputLatency || raw.baseLatency || 0;
+    const audioTime = Tone.context.currentTime - (performance.now() - beatTime) / 1000 - outputLatency;
+    const pos = Tone.Transport.getTicksAtTime(audioTime) / Tone.Transport.PPQ;
+    if (!(pos >= 0)) return;
+    const n = this.beatsPerBar;
+    const a = alignmentTempo(this.baseBpm, pos - n * Math.floor(pos / n), beatNumber, n, opts);
+    if (a.jump) Tone.Transport.ticks = Math.max(0, Tone.Transport.ticks + a.jump * Tone.Transport.PPQ);
+    // Play slightly faster/slower for one beat, then back to the conductor's tempo
+    Tone.Transport.bpm.value = a.bpm;
+    clearTimeout(this.alignTimer);
+    this.alignTimer = setTimeout(() => {
+      this.alignTimer = null;
+      Tone.Transport.bpm.value = this.baseBpm;
+    }, (opts.catchUpBeats || 1) * 60000 / this.baseBpm);
   }
 
   /* Set up effects, then call function to generate samplers */
@@ -175,8 +206,10 @@ export default class AudioPlayer {
 
   restart() {
     Tone.Transport.stop();
+    clearTimeout(this.alignTimer);
+    this.alignTimer = null;
     this.beatsElapsed = 0;
     this.ensembleTiming.reset();
-    Tone.Transport.bpm.value = this.startingBpm;
+    Tone.Transport.bpm.value = this.baseBpm = this.startingBpm;
   }
 }
