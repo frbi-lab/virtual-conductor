@@ -313,3 +313,38 @@
 .conducting-mode .instructions {
   opacity: 0;
 }
+
+/* Slider: how far apart the sections play */
+
+.ensemble-control {
+  position: fixed;
+  left: 20px;
+  bottom: 20px;
+  z-index: 200;
+  width: 220px;
+  padding: 12px 16px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: $primary-color;
+  color: white;
+  font-size: 13px;
+  display: none;
+}
+
+.ensemble-slider {
+  width: 100%;
+  margin: 10px 0 4px;
+}
+
+.ensemble-value {
+  float: right;
+}
+
+.ensemble-scale {
+  display: flex;
+  justify-content: space-between;
+}
+
+.conducting-mode .ensemble-control {
+  display: block;
+}

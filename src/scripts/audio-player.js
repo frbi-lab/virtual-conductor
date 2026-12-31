@@ -22,6 +22,8 @@ under the License.
 import Tone from 'tone';
 import config from '../config.js';
 import { getBeatLengthFromTempo, constrain } from './helpers';
+import EnsembleTiming from './ensemble-timing';
+import { alignOnset } from './sample-onset';
 
 export default class AudioPlayer {
   constructor(props) {
@@ -31,7 +33,14 @@ export default class AudioPlayer {
     this.velocity = 0.7;  // Arbitrary starting point that will be overridden by user
     this.finishedInstruments = 0;
     this.totalMeasures = (props.song.duration / 60) * (props.song.header.bpm / 4);
+    this.ensembleTiming = new EnsembleTiming(
+      props.song.tracks.map(track => track.instrument), config.ensemble);
     this.loadInstruments();
+  }
+
+  /* How far apart the sections play: 0 = exactly together, 1 = normal */
+  setEnsembleAmount(amount) {
+    this.ensembleTiming.setAmount(amount);
   }
 
   /* Called from main.js when tempo received from PoseController */
@@ -63,9 +72,28 @@ export default class AudioPlayer {
       this.activeInstruments.push(track.instrument);
       track.sampler = new Tone.Sampler(
         this.props.samples[track.instrument], // Sample URLs in samples.json
-        this.instrumentLoadCallback.bind(this), // Tells main.js the loading progress
+        () => {
+          this.alignSamples(track);
+          this.instrumentLoadCallback(); // Tells main.js the loading progress
+        },
         config.paths.samplesPath // Root path for samples
       ).chain(effects.gain, effects.jcReverb, effects.reverb, Tone.Master);
+    });
+  }
+
+  /* Shift every sample so that it becomes audible after the same delay */
+  alignSamples(track) {
+    const target = config.ensemble.sampleOnset;
+    if (target === false) return;
+    Object.keys(this.props.samples[track.instrument]).forEach((name) => {
+      const buffer = track.sampler._buffers.get(Tone.Frequency(name).toMidi());
+      const original = buffer.get();
+      const channels = [];
+      for (let i = 0; i < original.numberOfChannels; i++) channels.push(original.getChannelData(i));
+      const aligned = alignOnset(channels, original.sampleRate, target);
+      const result = Tone.context.createBuffer(aligned.length, aligned[0].length, original.sampleRate);
+      aligned.forEach((data, i) => result.copyToChannel(data, i));
+      buffer.set(result);
     });
   }
 
@@ -104,10 +132,11 @@ export default class AudioPlayer {
           min: config.detection.minimumVelocity
         });
 
-        // Add a small time variation around 0 to make it sound more human
-        // const variation = (Math.random() - 0.5) * 0.03;
+        // Each section plays a few milliseconds early or late, like real players
+        const playAt = this.ensembleTiming.schedule(
+          track.instrument, time, note, Tone.context.currentTime);
         // Cue a note to be triggered at the time, with the pitch and duration
-        instrument.triggerAttackRelease(note.name, duration, time, velocity); 
+        instrument.triggerAttackRelease(note.name, duration, playAt, velocity);
         this.props.triggerAnimation(track.instrument, duration, this.velocity);
       }
     }, track.notes).start();
@@ -147,6 +176,7 @@ export default class AudioPlayer {
   restart() {
     Tone.Transport.stop();
     this.beatsElapsed = 0;
+    this.ensembleTiming.reset();
     Tone.Transport.bpm.value = this.startingBpm;
   }
 }

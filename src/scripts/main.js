@@ -52,7 +52,8 @@ class App {
       songTitle: song.header.name,
       startCalibration: this.startCalibration.bind(this),
       restart: this.restart.bind(this),
-      setGraphicsLoaded: this.setGraphicsLoaded.bind(this)
+      setGraphicsLoaded: this.setGraphicsLoaded.bind(this),
+      setEnsembleAmount: (amount) => this.audioPlayer.setEnsembleAmount(amount)
     });
 
     this.audioPlayer = new AudioPlayer({

@@ -56,7 +56,9 @@ export default class Renderer {
       countdownText: document.querySelector('.countdown-text'),
       songProgress: document.querySelector('.song-progress'),
       errorText: document.querySelector('.error-text'),
-      conductingOverlay: document.querySelector('.conducting-overlay')
+      conductingOverlay: document.querySelector('.conducting-overlay'),
+      ensembleSlider: document.querySelector('.ensemble-slider'),
+      ensembleValue: document.querySelector('.ensemble-value')
     }
 
     this.elems.songTitle.innerHTML = this.props.songTitle;
@@ -96,6 +98,15 @@ export default class Renderer {
         this.renderRestart();
       });
     })
+    // Slider: how far apart the sections play, takes effect on the next note
+    const { ensembleSlider, ensembleValue } = this.elems;
+    const showEnsembleValue = () => { ensembleValue.textContent = ensembleSlider.value + ' %'; };
+    ensembleSlider.value = Math.round(config.ensemble.amount * 100);
+    showEnsembleValue();
+    ensembleSlider.addEventListener('input', () => {
+      showEnsembleValue();
+      this.props.setEnsembleAmount(ensembleSlider.value / 100);
+    });
     this.elems.infoButton.addEventListener('click', () => {
       show(this.pages.info, 'flex');
     });

@@ -31,6 +31,17 @@ Goal: a conducting simulator in which the orchestra genuinely follows the conduc
 - Volume = height of the higher hand. Sections = horizontal hand midpoint (3 zones).
 - Calibration = T-pose (arm span).
 
+## Section timing (config.js `ensemble`)
+- ensemble-timing.js: each section plays a few ms early/late. Offset = lag per section +
+  fluctuation; sections correct towards each other (`listen`) and the beat (`follow`), more
+  scatter after a rest. Lags are assumptions, to be tuned by ear. Slider "Section spread"
+  (0-200 %) on the conducting page; 0 = all sections exactly together.
+- sample-onset.js: after loading, every sample is shifted so it becomes audible after 15 ms
+  (`sampleOnset`; false = as recorded). Raw samples differ by 5-165 ms.
+- The offsets are relative to the music's own clock, not yet to the conductor's beat (see
+  phase alignment below).
+- `npm test` checks scatter, note order, chords and sample alignment.
+
 ## Testing the beat detector without a camera
 Simulated conducting tests (vite-node) were used to choose the defaults in config.js `beats`:
 steady-tempo error ≤ ~3 % at 15–20 fps with 4–8 px tracking noise; ritardando followed with

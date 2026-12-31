@@ -87,6 +87,28 @@ export default {
     "outlierRatio": 0.3,
     "pauseResetBeats": 4
   },
+  // Sections play slightly apart instead of exactly together (ensemble-timing.js).
+  // Times in seconds. The resulting scatter between two sections (about 24 ms) is
+  // in the range measured in string quartets and trios (24-49 ms). The lags per
+  // section are assumptions, to be tuned by ear: negative = plays earlier.
+  "ensemble": {
+    "amount": 1,           // start value of the slider: 0 = together, 2 = double
+    "spread": 0.015,       // random part per section and point in the score
+    "listen": 0.5,         // how much sections correct towards each other (0-1)
+    "follow": 0.3,         // how much the group is pulled back to the beat (0-1)
+    "entryRest": 0.4,      // rest (score time) after which a note counts as an entry
+    "entrySpread": 0.02,   // extra scatter on such an entry
+    "maxOffset": 0.06,
+    "sections": {
+      "violin": { "lag": 0 },
+      "string ensemble 1": { "lag": 0.004 },
+      "viola": { "lag": 0.004 },
+      "cello": { "lag": -0.004 },
+      "contrabass": { "lag": -0.010 }
+    },
+    // Where every sample becomes audible after loading; false = leave samples as recorded
+    "sampleOnset": 0.015
+  },
   "zones": [
     {
       "start": 0,
