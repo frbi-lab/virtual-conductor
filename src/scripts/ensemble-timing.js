@@ -36,6 +36,7 @@ export default class EnsembleTiming {
       section.deviation = 0;
       section.noteEnd = -Infinity;  // end of the last note, in score time
       section.noteStart = null;     // start of the last note, in score time
+      section.dueAt = null;         // exact audio time of the last note
       section.playedAt = -Infinity; // audio time of the last note
     });
   }
@@ -63,8 +64,9 @@ export default class EnsembleTiming {
     const scoreTime = Math.round(note.time * 1000) / 1000;
     this.advance(scoreTime);
 
-    // Notes of a chord stay together
-    if (scoreTime === section.noteStart) {
+    // Notes of a chord stay together (the due time tells a chord from a note that
+    // is repeated because the music jumped back)
+    if (scoreTime === section.noteStart && Math.abs(time - section.dueAt) < 0.005) {
       section.noteEnd = Math.max(section.noteEnd, scoreTime + note.duration);
       return section.playedAt;
     }
@@ -73,6 +75,7 @@ export default class EnsembleTiming {
       section.deviation += entrySpread * gauss(this.random);
     }
     section.noteStart = scoreTime;
+    section.dueAt = time;
     section.noteEnd = scoreTime + note.duration;
 
     const offset = this.amount * (section.lag + section.deviation);

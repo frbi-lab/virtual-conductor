@@ -60,6 +60,13 @@ test('note order is kept, chords stay together, nothing before "now"', () => {
   }
 });
 
+test('a note repeated after a jump back is played at its new time', () => {
+  const timing = new EnsembleTiming(names, config.ensemble, seeded(3));
+  const note = { time: 1, duration: 0.2 };
+  timing.schedule('violin', 10, note, 9.9);
+  assert.ok(Math.abs(timing.schedule('violin', 12, note, 11.9) - 12) <= 0.06);
+});
+
 test('alignOnset cuts late samples and pads early ones', () => {
   const rate = 44100;
   for (const delay of [0.005, 0.05, 0.16]) {
